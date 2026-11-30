@@ -1,0 +1,19 @@
+name: Keep Supabase awake
+
+# Free Supabase projects pause after 7 days without activity.
+# This pings the database every 3 days so it stays awake until launch.
+on:
+  schedule:
+    - cron: "17 6 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping Supabase
+        run: |
+          curl -sS -f -o /dev/null -w "HTTP %{http_code}\n" \
+            "https://hbmodcdhqvtxcvertyms.supabase.co/rest/v1/rides?select=id&limit=1" \
+            -H "apikey: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhibW9kY2RocXZ0eGN2ZXJ0eW1zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk5NDAzNTksImV4cCI6MjA5NTUxNjM1OX0.5C__3-K9FPuw-P6tqoxzvODBAIeYEfZqZvnnblQSLL0" \
+            -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImhibW9kY2RocXZ0eGN2ZXJ0eW1zIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzk5NDAzNTksImV4cCI6MjA5NTUxNjM1OX0.5C__3-K9FPuw-P6tqoxzvODBAIeYEfZqZvnnblQSLL0"
