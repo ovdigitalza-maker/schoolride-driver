@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
-import { Animated, Image, StyleSheet, View } from 'react-native';
+import { Animated, Dimensions, Image, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
+
+const { width } = Dimensions.get('window');
 
 export default function SplashScreen() {
   const opacity = useRef(new Animated.Value(0)).current;
@@ -38,7 +40,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   logo: {
-    width: 200,
-    height: 120,
+    width: width * 0.65,
+    height: 110,
   },
 });

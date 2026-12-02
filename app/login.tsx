@@ -44,10 +44,10 @@ export default function LoginScreen() {
           setLoginError('credentials');
         }
       } else {
-        // Cast needed: .expo/types/router.d.ts is a Metro-generated artifact
-        // that isn't kept in sync outside a running dev server, so its typed
-        // href union doesn't reliably include this real, working route.
-        router.replace('/(tabs)/index' as Href);
+        // "index" is never part of a URL in expo-router, so '/(tabs)/index'
+        // matches no route. '/(tabs)' opens the group's index (Home) tab.
+        // Cast kept because the generated typed-routes file can be stale.
+        router.replace('/(tabs)' as Href);
       }
     } catch {
       setLoginError('credentials');
@@ -189,12 +189,12 @@ const styles = StyleSheet.create({
     flexGrow: 1,
     alignItems: 'center',
     paddingHorizontal: 16,
-    paddingTop: 32,
+    paddingTop: 48,
     paddingBottom: 32,
   },
   logo: {
-    width: width * 0.4,
-    height: 56,
+    width: width * 0.50,
+    height: 70,
     marginBottom: 32,
   },
   heading: {

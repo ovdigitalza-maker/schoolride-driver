@@ -8,7 +8,6 @@ import {
   RefreshControl,
   TouchableOpacity,
   ActivityIndicator,
-  Switch,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
@@ -82,7 +81,6 @@ export default function HomeScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [firstName, setFirstName] = useState('');
-  const [available, setAvailable] = useState(true);
   const [todaysRides, setTodaysRides] = useState<RideRow[]>([]);
   const [todayEarnings, setTodayEarnings] = useState(0);
   const [weekEarnings, setWeekEarnings] = useState(0);
@@ -173,17 +171,6 @@ export default function HomeScreen() {
         <Text style={styles.greeting} numberOfLines={1}>
           Good morning{firstName ? ` ${firstName}` : ''}
         </Text>
-        <View style={styles.availabilityRow}>
-          <Text style={[styles.availabilityLabel, { color: available ? '#4a7c59' : '#8e8e8e' }]}>
-            {available ? 'Available' : 'Unavailable'}
-          </Text>
-          <Switch
-            value={available}
-            onValueChange={setAvailable}
-            trackColor={{ false: '#e0dbd2', true: '#9caf9b' }}
-            thumbColor="#ffffff"
-          />
-        </View>
       </View>
 
       {loading ? (
@@ -309,23 +296,16 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   logo: {
-    width: 32,
-    height: 32,
+    // Logo image is 4:1, so 144x36 shows it at the full 36px height.
+    width: 144,
+    height: 36,
   },
   greeting: {
     flex: 1,
     fontFamily: 'Poppins_600SemiBold',
     fontSize: 15,
     color: '#1f2b45',
-  },
-  availabilityRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  availabilityLabel: {
-    fontFamily: 'OpenSans_500Medium',
-    fontSize: 12,
+    textAlign: 'right',
   },
   centreWrap: {
     flex: 1,
