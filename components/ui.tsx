@@ -36,6 +36,15 @@ export function StatusBadge({ kind }: { kind: BadgeKind }) {
   return kind === 'ACTIVE' ? <Pulse>{badge}</Pulse> : badge;
 }
 
+// Red badge for upcoming rides that are 10+ minutes past their pickup time.
+export function LateBadge() {
+  return (
+    <View style={[styles.badge, { backgroundColor: '#d32f2f' }]}>
+      <Text style={[styles.badgeText, { color: '#ffffff' }]}>LATE</Text>
+    </View>
+  );
+}
+
 // Child photo, or initials on a coloured circle when there is no photo.
 export function ChildAvatar({
   name,

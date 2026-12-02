@@ -19,19 +19,22 @@ import {
   badgeFor,
   fmtDayMonth,
   fmtTime,
+  isLate,
   ridePhase,
   routeText,
   sameDay,
   startOfDay,
   startOfWeek,
   useDriverId,
+  useNow,
   useRidesRealtime,
   type RideRow,
 } from '../../lib/rides';
-import { StatusBadge } from '../../components/ui';
+import { LateBadge, StatusBadge } from '../../components/ui';
 
 export default function ScheduleScreen() {
   const driverId = useDriverId();
+  const now = useNow();
   const [weekOffset, setWeekOffset] = useState(0);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -191,7 +194,10 @@ export default function ScheduleScreen() {
                             </Text>
                           </View>
                         </View>
-                        <StatusBadge kind={badgeFor(ridePhase(ride))} />
+                        <View style={styles.badgeRow}>
+                          {isLate(ride, now) && <LateBadge />}
+                          <StatusBadge kind={badgeFor(ridePhase(ride))} />
+                        </View>
                       </TouchableOpacity>
                     ))
                   )}
@@ -252,6 +258,7 @@ const styles = StyleSheet.create({
   },
   rideTime: { fontFamily: 'Poppins_700Bold', fontSize: 15, color: '#1f2b45', width: 50 },
   rideChild: { fontFamily: 'OpenSans_500Medium', fontSize: 15, color: '#1f2b45' },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   typeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
   rideType: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#8e8e8e' },
 });

@@ -24,15 +24,17 @@ import {
   fmtDayMonth,
   fmtTime,
   hasOpenSupportRequest,
+  isLate,
   ridePhase,
   rideTypeLong,
   sameDay,
   useDriverId,
+  useNow,
   useRidesRealtime,
   WEEKDAYS,
   type RideRow,
 } from '../../lib/rides';
-import { ChildAvatar, StatusBadge } from '../../components/ui';
+import { ChildAvatar, LateBadge, StatusBadge } from '../../components/ui';
 import { RideActionButtons, SupportBanner, useRideActions } from '../../components/RideActions';
 
 type ParentContact = { full_name: string | null; phone: string | null };
@@ -63,6 +65,7 @@ export default function RideDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const driverId = useDriverId();
+  const now = useNow();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
@@ -178,7 +181,10 @@ export default function RideDetailScreen() {
             <View style={styles.card}>
               <View style={styles.statusRow}>
                 <Text style={styles.rideType}>{rideTypeLong(ride)}</Text>
-                {phase && <StatusBadge kind={badgeFor(phase)} />}
+                <View style={styles.badgeRow}>
+                  {isLate(ride, now) && <LateBadge />}
+                  {phase && <StatusBadge kind={badgeFor(phase)} />}
+                </View>
               </View>
               {phase && <Text style={styles.phaseText}>{PHASE_TEXT[phase]}</Text>}
               <Text style={styles.routeLine}>{routeText(ride)}</Text>
@@ -305,6 +311,7 @@ const styles = StyleSheet.create({
   warningText: { fontFamily: 'OpenSans_700Bold', fontSize: 15, color: '#1f2b45', marginTop: 2 },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   rideType: { flex: 1, fontFamily: 'Poppins_600SemiBold', fontSize: 15, color: '#1f2b45' },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   routeLine: { fontFamily: 'OpenSans_700Bold', fontSize: 14, color: '#1f2b45' },
   phaseText: { fontFamily: 'OpenSans_500Medium', fontSize: 14, color: '#5c6f8f' },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },

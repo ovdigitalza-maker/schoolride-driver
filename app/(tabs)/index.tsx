@@ -23,6 +23,7 @@ import {
   fmtTime,
   greeting,
   isActive,
+  isLate,
   ridePhase,
   routeText,
   rideTypeShort,
@@ -30,11 +31,12 @@ import {
   startOfDay,
   startOfWeek,
   useDriverId,
+  useNow,
   useRidesRealtime,
   WEEKDAYS,
   type RideRow,
 } from '../../lib/rides';
-import { ChildAvatar, Pulse, StatusBadge } from '../../components/ui';
+import { ChildAvatar, LateBadge, Pulse, StatusBadge } from '../../components/ui';
 import { CallSchoolRideButton, PrimaryButton, useRideActions } from '../../components/RideActions';
 
 function openRide(id: string) {
@@ -50,6 +52,7 @@ function dayLabel(iso: string): string {
 
 export default function HomeScreen() {
   const driverId = useDriverId();
+  const now = useNow();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
@@ -228,8 +231,11 @@ export default function HomeScreen() {
             <View style={styles.heroCard}>
               <View style={styles.heroTopRow}>
                 <Text style={styles.heroTitle}>NEXT RIDE</Text>
-                <View style={styles.todayBadge}>
-                  <Text style={styles.todayBadgeText}>TODAY</Text>
+                <View style={styles.badgeRow}>
+                  {isLate(nextRide, now) && <LateBadge />}
+                  <View style={styles.todayBadge}>
+                    <Text style={styles.todayBadgeText}>TODAY</Text>
+                  </View>
                 </View>
               </View>
               <TouchableOpacity style={styles.heroChildRow} onPress={() => openRide(nextRide.id)} activeOpacity={0.8}>
@@ -296,7 +302,10 @@ export default function HomeScreen() {
                       {fmtTime(ride.scheduled_time)} · {routeText(ride)}
                     </Text>
                   </View>
-                  <StatusBadge kind={badgeFor(ridePhase(ride))} />
+                  <View style={styles.badgeRow}>
+                    {isLate(ride, now) && <LateBadge />}
+                    <StatusBadge kind={badgeFor(ridePhase(ride))} />
+                  </View>
                 </TouchableOpacity>
               ))}
             </View>
@@ -388,6 +397,7 @@ const styles = StyleSheet.create({
     color: 'rgba(255,255,255,0.85)',
     letterSpacing: 0.8,
   },
+  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   todayBadge: { backgroundColor: '#c8a24d', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   todayBadgeText: { fontFamily: 'OpenSans_700Bold', fontSize: 11, color: '#1f2b45', letterSpacing: 0.6 },
   heroChildRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },

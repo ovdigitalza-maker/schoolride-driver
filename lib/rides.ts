@@ -77,6 +77,27 @@ export function badgeFor(phase: RidePhase): BadgeKind {
   return phase === 'completed' ? 'COMPLETED' : 'CANCELLED';
 }
 
+// A ride that is still upcoming 10 minutes after its pickup time is late.
+// It stays late until the driver starts it.
+export const LATE_AFTER_MINUTES = 10;
+
+export function isLate(ride: Pick<RideRow, 'status' | 'scheduled_time'>, now: Date = new Date()): boolean {
+  return (
+    ride.status === 'scheduled' &&
+    now.getTime() - new Date(ride.scheduled_time).getTime() > LATE_AFTER_MINUTES * 60 * 1000
+  );
+}
+
+// Current time, refreshed every 30 seconds, so LATE badges appear on their own.
+export function useNow(intervalMs = 30000): Date {
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), intervalMs);
+    return () => clearInterval(t);
+  }, [intervalMs]);
+  return now;
+}
+
 export function isActive(phase: RidePhase): boolean {
   return phase === 'en_route' || phase === 'on_board';
 }
