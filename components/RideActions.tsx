@@ -16,19 +16,21 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, type Href } from 'expo-router';
 import { ChildAvatar } from './ui';
 import {
-  CANCEL_REASONS,
-  cancelRide,
+  SUPPORT_PHONE,
+  SUPPORT_REASONS,
+  callSchoolRide,
   confirmCollection,
   confirmDelivery,
   firstNameOf,
   fmtTime,
+  sendSupportRequest,
   startRide,
   type ActionResult,
   type RidePhase,
   type RideRow,
 } from '../lib/rides';
 
-type ModalKind = 'collect' | 'deliver' | 'cancel' | null;
+type ModalKind = 'collect' | 'deliver' | 'support' | null;
 
 // All ride actions for one ride, plus the confirmation windows to render.
 // Usage: const a = useRideActions(ride, reload);  ... {a.modals}
@@ -63,7 +65,7 @@ export function useRideActions(ride: RideRow | null, onChanged: () => void) {
     start: () => run(() => startRide(ride!.id), goToNavigate),
     openCollect: () => setModal('collect'),
     openDeliver: () => setModal('deliver'),
-    openCancel: () => setModal('cancel'),
+    openSupport: () => setModal('support'),
     goToNavigate,
     modals: ride ? (
       <>
@@ -81,12 +83,12 @@ export function useRideActions(ride: RideRow | null, onChanged: () => void) {
           onNo={() => setModal(null)}
           onYes={() => run(() => confirmDelivery(ride.id))}
         />
-        <CancelModal
-          visible={modal === 'cancel'}
+        <SupportModal
+          visible={modal === 'support'}
           ride={ride}
           busy={busy}
           onNo={() => setModal(null)}
-          onYes={(reason) => run(() => cancelRide(ride.id, reason))}
+          onYes={(reason, note) => run(() => sendSupportRequest(ride.id, reason, note))}
         />
       </>
     ) : null,
@@ -96,10 +98,17 @@ export function useRideActions(ride: RideRow | null, onChanged: () => void) {
 type Actions = ReturnType<typeof useRideActions>;
 
 // Buttons for the Ride Detail screen, exactly per the spec 5.2 table.
-export function RideActionButtons({ phase, actions }: { phase: RidePhase; actions: Actions }) {
+// supportSent hides the "Can't do this ride?" button once a request is open.
+export function RideActionButtons({
+  phase,
+  actions,
+  supportSent,
+}: {
+  phase: RidePhase;
+  actions: Actions;
+  supportSent: boolean;
+}) {
   const { busy } = actions;
-  if (phase === 'completed' || phase === 'cancelled') return null;
-
   return (
     <View style={styles.buttonStack}>
       {phase === 'upcoming' && (
@@ -111,16 +120,43 @@ export function RideActionButtons({ phase, actions }: { phase: RidePhase; action
       {phase === 'on_board' && (
         <PrimaryButton label="Confirm delivery" icon="flag" busy={busy} onPress={actions.openDeliver} />
       )}
-      {(phase === 'upcoming' || phase === 'en_route') && (
+      {(phase === 'upcoming' || phase === 'en_route') && !supportSent && (
         <TouchableOpacity
-          style={styles.cancelLink}
-          onPress={actions.openCancel}
+          style={styles.supportLink}
+          onPress={actions.openSupport}
           disabled={busy}
           activeOpacity={0.7}
         >
-          <Text style={styles.cancelLinkText}>Cancel ride</Text>
+          <Text style={styles.supportLinkText}>Can't do this ride?</Text>
         </TouchableOpacity>
       )}
+      <CallSchoolRideButton />
+    </View>
+  );
+}
+
+// Always available, at every ride status.
+export function CallSchoolRideButton({ dark = false }: { dark?: boolean }) {
+  const colour = dark ? '#ffffff' : '#1f2b45';
+  return (
+    <TouchableOpacity
+      style={[styles.callButton, dark && styles.callButtonDark]}
+      onPress={callSchoolRide}
+      activeOpacity={0.8}
+      accessibilityLabel={`Call School Ride on ${SUPPORT_PHONE}`}
+    >
+      <Ionicons name="call" size={18} color={colour} />
+      <Text style={[styles.callButtonText, { color: colour }]}>Call School Ride</Text>
+    </TouchableOpacity>
+  );
+}
+
+// Shown on the ride once a support request has been sent.
+export function SupportBanner() {
+  return (
+    <View style={styles.banner}>
+      <Ionicons name="information-circle" size={22} color="#1f2b45" />
+      <Text style={styles.bannerText}>Support has been notified. School Ride will contact you.</Text>
     </View>
   );
 }
@@ -214,7 +250,13 @@ function DeliverModal({ visible, ride, busy, onNo, onYes }: ModalProps & { onYes
   );
 }
 
-function CancelModal({ visible, ride, busy, onNo, onYes }: ModalProps & { onYes: (reason: string) => void }) {
+function SupportModal({
+  visible,
+  ride,
+  busy,
+  onNo,
+  onYes,
+}: ModalProps & { onYes: (reason: string, note: string) => void }) {
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const name = ride.children?.full_name ?? 'the child';
@@ -230,9 +272,9 @@ function CancelModal({ visible, ride, busy, onNo, onYes }: ModalProps & { onYes:
 
   const submit = () => {
     if (!ready || !reason) return;
-    onYes(isOther ? `Other: ${note.trim()}` : reason);
+    onYes(reason, isOther ? note.trim() : '');
   };
-  const keep = () => {
+  const close = () => {
     setReason(null);
     setNote('');
     onNo();
@@ -241,12 +283,13 @@ function CancelModal({ visible, ride, busy, onNo, onYes }: ModalProps & { onYes:
   return (
     <Sheet visible={visible}>
       <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
-        <Text style={styles.heading}>Cancel this ride?</Text>
+        <Text style={styles.heading}>Can't do this ride?</Text>
         <Text style={styles.body}>
-          You are about to cancel your ride with {name} at {fmtTime(ride.scheduled_time)}. Please select a reason.
+          Tell School Ride why you can't do your ride with {name} at {fmtTime(ride.scheduled_time)}. Support will
+          contact you. The ride stays as it is until they do.
         </Text>
         <View style={styles.reasons}>
-          {CANCEL_REASONS.map((r) => {
+          {SUPPORT_REASONS.map((r) => {
             const selected = reason === r;
             return (
               <TouchableOpacity
@@ -279,16 +322,20 @@ function CancelModal({ visible, ride, busy, onNo, onYes }: ModalProps & { onYes:
           />
         )}
         <View style={styles.modalButtons}>
-          <TouchableOpacity style={styles.secondaryButton} onPress={keep} disabled={busy} activeOpacity={0.8}>
-            <Text style={styles.secondaryText}>Keep this ride</Text>
+          <TouchableOpacity style={styles.secondaryButton} onPress={close} disabled={busy} activeOpacity={0.8}>
+            <Text style={styles.secondaryText}>Close</Text>
           </TouchableOpacity>
           <TouchableOpacity
-            style={[styles.dangerButton, (!ready || busy) && styles.disabled]}
+            style={[styles.confirmButton, (!ready || busy) && styles.disabled]}
             onPress={submit}
             disabled={!ready || busy}
             activeOpacity={0.85}
           >
-            {busy ? <ActivityIndicator color="#ffffff" /> : <Text style={styles.dangerText}>Cancel ride</Text>}
+            {busy ? (
+              <ActivityIndicator color="#ffffff" />
+            ) : (
+              <Text style={styles.confirmText}>Send to School Ride support</Text>
+            )}
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -340,8 +387,29 @@ const styles = StyleSheet.create({
   goldBg: { backgroundColor: '#c8a24d' },
   primaryText: { fontFamily: 'Poppins_600SemiBold', fontSize: 16 },
   disabled: { opacity: 0.55 },
-  cancelLink: { height: 44, alignItems: 'center', justifyContent: 'center' },
-  cancelLinkText: { fontFamily: 'OpenSans_700Bold', fontSize: 15, color: '#b84040' },
+  supportLink: { height: 44, alignItems: 'center', justifyContent: 'center' },
+  supportLinkText: { fontFamily: 'OpenSans_700Bold', fontSize: 15, color: '#5c6f8f', textDecorationLine: 'underline' },
+  callButton: {
+    height: 48,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#1f2b45',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  callButtonDark: { borderColor: 'rgba(255,255,255,0.6)' },
+  callButtonText: { fontFamily: 'Poppins_600SemiBold', fontSize: 15 },
+  banner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#e8edf5',
+    borderRadius: 10,
+    padding: 12,
+  },
+  bannerText: { flex: 1, fontFamily: 'OpenSans_700Bold', fontSize: 14, color: '#1f2b45' },
 
   backdrop: {
     flex: 1,
@@ -390,15 +458,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   confirmText: { fontFamily: 'Poppins_600SemiBold', fontSize: 14, color: '#ffffff', textAlign: 'center' },
-  dangerButton: {
-    flex: 1,
-    minHeight: 50,
-    borderRadius: 10,
-    backgroundColor: '#b84040',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  dangerText: { fontFamily: 'Poppins_600SemiBold', fontSize: 14, color: '#ffffff' },
   reasons: { marginTop: 14, gap: 8 },
   reasonRow: {
     flexDirection: 'row',

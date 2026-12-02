@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Linking } from 'react-native';
 import { supabase } from './supabase';
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -202,13 +203,13 @@ export function fmtDayMonth(d: Date): string {
 
 // ─── Ride actions ────────────────────────────────────────────────────────────
 // The database enforces the real rules (migration 005 guard trigger): statuses
-// only move forward, no cancelling once the child is on board, and collection/
+// only move forward, drivers cannot cancel, and collection/
 // delivery times are stamped by the server. The .eq() filters below also stop
 // a stale screen from acting on a ride that has already moved on.
 //
 // TODO (later session): fare calculation when a ride is completed.
-// TODO (later session): push notifications to the parent on start, collection,
-//   delivery and cancellation.
+// TODO (later session): push notifications to the parent on start, collection
+//   and delivery.
 
 export type ActionResult = { ok: true } | { ok: false; message: string; stale?: boolean };
 
@@ -263,19 +264,48 @@ export function confirmDelivery(rideId: string): Promise<ActionResult> {
   );
 }
 
-export function cancelRide(rideId: string, reason: string): Promise<ActionResult> {
-  return runUpdate(() =>
-    supabase
-      .from('rides')
-      .update({ status: 'cancelled', cancelled_by: 'driver', cancellation_reason: reason })
-      .eq('id', rideId)
-      .in('status', ['scheduled', 'in_progress'])
-      .is('actual_pickup_time', null)
-      .select('id')
-  );
+// Drivers cannot cancel rides (migration 006). They send a request to School
+// Ride support instead; the ride itself does not change.
+export async function sendSupportRequest(
+  rideId: string,
+  reason: string,
+  note: string
+): Promise<ActionResult> {
+  try {
+    const { data: userData } = await supabase.auth.getUser();
+    const uid = userData.user?.id;
+    if (!uid) return { ok: false, message: GENERIC_ERROR };
+    const { error } = await supabase.from('ride_support_requests').insert({
+      ride_id: rideId,
+      driver_id: uid,
+      reason,
+      note: note.trim() || null,
+    });
+    if (error) return { ok: false, message: GENERIC_ERROR };
+    return { ok: true };
+  } catch {
+    return { ok: false, message: GENERIC_ERROR };
+  }
 }
 
-export const CANCEL_REASONS = [
+// True if this ride already has an open support request from the driver.
+export async function hasOpenSupportRequest(rideId: string): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('ride_support_requests')
+    .select('id')
+    .eq('ride_id', rideId)
+    .eq('status', 'open')
+    .limit(1);
+  return !error && !!data && data.length > 0;
+}
+
+export const SUPPORT_PHONE = '060 819 9675';
+
+export function callSchoolRide() {
+  Linking.openURL(`tel:${SUPPORT_PHONE.replace(/s/g, '')}`).catch(() => {});
+}
+
+export const SUPPORT_REASONS = [
   'Vehicle breakdown or maintenance required',
   'Personal illness',
   'Personal emergency',

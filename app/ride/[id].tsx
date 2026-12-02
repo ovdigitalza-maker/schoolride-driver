@@ -23,6 +23,7 @@ import {
   routeText,
   fmtDayMonth,
   fmtTime,
+  hasOpenSupportRequest,
   ridePhase,
   rideTypeLong,
   sameDay,
@@ -32,7 +33,7 @@ import {
   type RideRow,
 } from '../../lib/rides';
 import { ChildAvatar, StatusBadge } from '../../components/ui';
-import { RideActionButtons, useRideActions } from '../../components/RideActions';
+import { RideActionButtons, SupportBanner, useRideActions } from '../../components/RideActions';
 
 type ParentContact = { full_name: string | null; phone: string | null };
 
@@ -67,6 +68,7 @@ export default function RideDetailScreen() {
   const [error, setError] = useState(false);
   const [ride, setRide] = useState<RideRow | null>(null);
   const [parent, setParent] = useState<ParentContact | null>(null);
+  const [supportSent, setSupportSent] = useState(false);
 
   const load = useCallback(async () => {
     if (!id) return;
@@ -88,6 +90,7 @@ export default function RideDetailScreen() {
       const { data: contact } = await supabase.rpc('get_ride_parent_contact', { p_ride_id: id });
       const row = Array.isArray(contact) ? contact[0] : null;
       setParent(row ? (row as ParentContact) : null);
+      setSupportSent(await hasOpenSupportRequest(id));
     } catch {
       setError(true);
     } finally {
@@ -113,7 +116,6 @@ export default function RideDetailScreen() {
   const phase = ride ? ridePhase(ride) : null;
   const child = ride?.children ?? null;
   const age = ageFrom(child?.date_of_birth ?? null);
-  const showActions = phase && phase !== 'completed' && phase !== 'cancelled';
 
   return (
     <SafeAreaView style={styles.safeArea} edges={['top']}>
@@ -143,10 +145,14 @@ export default function RideDetailScreen() {
         <>
           <ScrollView
             style={styles.scroll}
-            contentContainerStyle={[styles.scrollContent, !showActions && { paddingBottom: 16 + insets.bottom }]}
+            contentContainerStyle={styles.scrollContent}
             showsVerticalScrollIndicator={false}
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5c6f8f" />}
           >
+            {supportSent && phase && (phase === 'upcoming' || phase === 'en_route' || phase === 'on_board') && (
+              <SupportBanner />
+            )}
+
             {/* Child */}
             <View style={styles.card}>
               <View style={styles.childRow}>
@@ -245,9 +251,9 @@ export default function RideDetailScreen() {
             </View>
           </ScrollView>
 
-          {showActions && phase && (
+          {phase && (
             <View style={[styles.footer, { paddingBottom: 8 + insets.bottom }]}>
-              <RideActionButtons phase={phase} actions={actions} />
+              <RideActionButtons phase={phase} actions={actions} supportSent={supportSent} />
             </View>
           )}
         </>

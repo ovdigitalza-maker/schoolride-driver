@@ -35,7 +35,7 @@ import {
   type RideRow,
 } from '../../lib/rides';
 import { ChildAvatar, Pulse, StatusBadge } from '../../components/ui';
-import { PrimaryButton, useRideActions } from '../../components/RideActions';
+import { CallSchoolRideButton, PrimaryButton, useRideActions } from '../../components/RideActions';
 
 function openRide(id: string) {
   router.push(`/ride/${id}` as Href);
@@ -220,6 +220,7 @@ export default function HomeScreen() {
                   <Text style={styles.whiteButtonText}>Confirm delivery</Text>
                 </TouchableOpacity>
               )}
+              <CallSchoolRideButton dark />
             </View>
           )}
 
