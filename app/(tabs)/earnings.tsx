@@ -1,25 +1,11 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { Placeholder } from '../../components/ui';
 
 export default function EarningsScreen() {
   return (
-    <View style={styles.container}>
-      <Text style={styles.text}>Earnings coming soon</Text>
-    </View>
+    <Placeholder
+      icon="wallet-outline"
+      title="Earnings"
+      text="Your per-ride, weekly and monthly earnings are coming soon."
+    />
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#f3efe6',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 32,
-  },
-  text: {
-    fontFamily: 'OpenSans_400Regular',
-    fontSize: 15,
-    color: '#8e8e8e',
-    textAlign: 'center',
-  },
-});
