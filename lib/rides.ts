@@ -13,11 +13,16 @@ export type ChildInfo = {
   date_of_birth: string | null;
 };
 
+export type RideDirection = 'to_school' | 'from_school' | 'other';
+
 export type RideRow = {
   id: string;
   scheduled_time: string;
   pickup_address: string;
   dropoff_address: string;
+  ride_direction: RideDirection;
+  pickup_label: string | null;
+  dropoff_label: string | null;
   status: RideStatus;
   fare_amount: number | null;
   actual_pickup_time: string | null;
@@ -30,7 +35,8 @@ export type RideRow = {
 // Columns every screen needs. Addresses are included but the Schedule screen
 // never displays them (spec 8.2).
 export const RIDE_SELECT =
-  'id, scheduled_time, pickup_address, dropoff_address, status, fare_amount, ' +
+  'id, scheduled_time, pickup_address, dropoff_address, ride_direction, pickup_label, dropoff_label, ' +
+  'status, fare_amount, ' +
   'actual_pickup_time, actual_dropoff_time, cancellation_reason, cancelled_by, ' +
   'children(full_name, school_name, photo_url, special_requirements, date_of_birth)';
 
@@ -119,28 +125,49 @@ export function ageFrom(dateOfBirth: string | null): number | null {
   return age >= 0 ? age : null;
 }
 
-export type RideDirection = 'home_to_school' | 'school_to_home';
-
-// There is no direction column. Match the school name against the addresses
-// first; if that is inconclusive, assume morning rides go to school and
-// afternoon rides come home.
-export function rideDirection(ride: RideRow): RideDirection {
-  const school = ride.children?.school_name?.toLowerCase().trim() ?? '';
-  if (school) {
-    if (ride.dropoff_address.toLowerCase().includes(school)) return 'home_to_school';
-    if (ride.pickup_address.toLowerCase().includes(school)) return 'school_to_home';
+// The ride type comes from rides.ride_direction (set by School Ride), never
+// guessed from the time or the school name.
+export function rideTypeShort(ride: Pick<RideRow, 'ride_direction'>): string {
+  switch (ride.ride_direction) {
+    case 'to_school':
+      return 'Home to school';
+    case 'from_school':
+      return 'School to home';
+    default:
+      return 'Other ride';
   }
-  return new Date(ride.scheduled_time).getHours() < 12 ? 'home_to_school' : 'school_to_home';
 }
 
-export function rideTypeShort(ride: RideRow): string {
-  return rideDirection(ride) === 'home_to_school' ? 'Home to school' : 'School to home';
+export function rideTypeLong(ride: Pick<RideRow, 'ride_direction'>): string {
+  switch (ride.ride_direction) {
+    case 'to_school':
+      return 'Morning ride: home to school';
+    case 'from_school':
+      return 'Afternoon ride: school to home';
+    default:
+      return 'Other ride';
+  }
 }
 
-export function rideTypeLong(ride: RideRow): string {
-  const morning = new Date(ride.scheduled_time).getHours() < 12;
-  const dir = rideDirection(ride) === 'home_to_school' ? 'home to school' : 'school to home';
-  return `${morning ? 'Morning' : 'Afternoon'} ride — ${dir}`;
+// Label to show for a stop. Falls back to the first part of the address if a
+// ride has no label yet.
+function stopLabel(label: string | null, address: string): string {
+  return label?.trim() || address.split(',')[0].trim();
+}
+
+export function pickupLabelOf(ride: Pick<RideRow, 'pickup_label' | 'pickup_address'>): string {
+  return stopLabel(ride.pickup_label, ride.pickup_address);
+}
+
+export function dropoffLabelOf(ride: Pick<RideRow, 'dropoff_label' | 'dropoff_address'>): string {
+  return stopLabel(ride.dropoff_label, ride.dropoff_address);
+}
+
+// "Home → Curro Durbanville"
+export function routeText(
+  ride: Pick<RideRow, 'pickup_label' | 'pickup_address' | 'dropoff_label' | 'dropoff_address'>
+): string {
+  return `${pickupLabelOf(ride)} → ${dropoffLabelOf(ride)}`;
 }
 
 // ─── Dates ───────────────────────────────────────────────────────────────────

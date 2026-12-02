@@ -24,6 +24,7 @@ import {
   greeting,
   isActive,
   ridePhase,
+  routeText,
   rideTypeShort,
   sameDay,
   startOfDay,
@@ -196,6 +197,7 @@ export default function HomeScreen() {
               <TouchableOpacity onPress={() => openRide(activeRide.id)} activeOpacity={0.8}>
                 <Text style={styles.activeChildName}>{activeRide.children?.full_name ?? 'Child'}</Text>
                 <Text style={styles.activeStatus}>{PHASE_TEXT[activePhase]}</Text>
+                <Text style={styles.activeRoute}>{routeText(activeRide)}</Text>
               </TouchableOpacity>
               <PrimaryButton label="Open navigation" icon="navigate" gold onPress={activeActions.goToNavigate} />
               {activePhase === 'en_route' && (
@@ -242,9 +244,12 @@ export default function HomeScreen() {
                 </View>
                 <Text style={styles.heroTime}>{fmtTime(nextRide.scheduled_time)}</Text>
               </TouchableOpacity>
-              <Text style={styles.heroAddress} numberOfLines={2}>
-                {nextRide.pickup_address}
-              </Text>
+              <View>
+                <Text style={styles.heroRoute}>{routeText(nextRide)}</Text>
+                <Text style={styles.heroAddress} numberOfLines={2}>
+                  {nextRide.pickup_address}
+                </Text>
+              </View>
               <PrimaryButton
                 label="Start navigation"
                 icon="navigate"
@@ -269,7 +274,7 @@ export default function HomeScreen() {
                 {laterRide.children?.full_name ?? 'Child'} · {fmtTime(laterRide.scheduled_time)}
               </Text>
               <Text style={styles.laterMeta}>
-                {dayLabel(laterRide.scheduled_time)} · {rideTypeShort(laterRide)}
+                {dayLabel(laterRide.scheduled_time)} · {routeText(laterRide)}
               </Text>
             </TouchableOpacity>
           )}
@@ -287,7 +292,7 @@ export default function HomeScreen() {
                   <View style={{ flex: 1 }}>
                     <Text style={styles.rideRowChild}>{ride.children?.full_name ?? 'Child'}</Text>
                     <Text style={styles.rideRowMeta}>
-                      {fmtTime(ride.scheduled_time)} · {rideTypeShort(ride)}
+                      {fmtTime(ride.scheduled_time)} · {routeText(ride)}
                     </Text>
                   </View>
                   <StatusBadge kind={badgeFor(ridePhase(ride))} />
@@ -362,6 +367,7 @@ const styles = StyleSheet.create({
   liveDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: '#c8a24d' },
   liveBadgeText: { fontFamily: 'OpenSans_700Bold', fontSize: 11, color: '#c8a24d', letterSpacing: 0.8 },
   activeChildName: { fontFamily: 'Poppins_700Bold', fontSize: 20, color: '#ffffff' },
+  activeRoute: { fontFamily: 'OpenSans_500Medium', fontSize: 14, color: '#c8a24d' },
   activeStatus: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: 'rgba(255,255,255,0.8)' },
   whiteButton: {
     height: 52,
@@ -392,6 +398,7 @@ const styles = StyleSheet.create({
     marginTop: 1,
   },
   heroTime: { fontFamily: 'Poppins_700Bold', fontSize: 20, color: '#ffffff' },
+  heroRoute: { fontFamily: 'OpenSans_700Bold', fontSize: 14, color: '#ffffff', marginBottom: 2 },
   heroAddress: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: 'rgba(255,255,255,0.9)' },
 
   emptyText: {

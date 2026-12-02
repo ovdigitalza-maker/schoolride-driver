@@ -18,6 +18,9 @@ import {
   RIDE_SELECT,
   ageFrom,
   badgeFor,
+  dropoffLabelOf,
+  pickupLabelOf,
+  routeText,
   fmtDayMonth,
   fmtTime,
   ridePhase,
@@ -172,6 +175,7 @@ export default function RideDetailScreen() {
                 {phase && <StatusBadge kind={badgeFor(phase)} />}
               </View>
               {phase && <Text style={styles.phaseText}>{PHASE_TEXT[phase]}</Text>}
+              <Text style={styles.routeLine}>{routeText(ride)}</Text>
               <View style={styles.infoRow}>
                 <Ionicons name="time-outline" size={18} color="#8e8e8e" />
                 <Text style={styles.infoText}>Pickup {whenLabel(ride.scheduled_time)}</Text>
@@ -208,6 +212,7 @@ export default function RideDetailScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.stopLabel}>PICKUP</Text>
+                  <Text style={styles.stopName}>{pickupLabelOf(ride)}</Text>
                   <Text style={styles.stopAddress}>{ride.pickup_address}</Text>
                 </View>
                 <Ionicons name="navigate-outline" size={20} color="#5c6f8f" />
@@ -218,6 +223,7 @@ export default function RideDetailScreen() {
                 </View>
                 <View style={{ flex: 1 }}>
                   <Text style={styles.stopLabel}>DROP-OFF</Text>
+                  <Text style={styles.stopName}>{dropoffLabelOf(ride)}</Text>
                   <Text style={styles.stopAddress}>{ride.dropoff_address}</Text>
                 </View>
                 <Ionicons name="navigate-outline" size={20} color="#5c6f8f" />
@@ -293,6 +299,7 @@ const styles = StyleSheet.create({
   warningText: { fontFamily: 'OpenSans_700Bold', fontSize: 15, color: '#1f2b45', marginTop: 2 },
   statusRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
   rideType: { flex: 1, fontFamily: 'Poppins_600SemiBold', fontSize: 15, color: '#1f2b45' },
+  routeLine: { fontFamily: 'OpenSans_700Bold', fontSize: 14, color: '#1f2b45' },
   phaseText: { fontFamily: 'OpenSans_500Medium', fontSize: 14, color: '#5c6f8f' },
   infoRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   infoText: { fontFamily: 'OpenSans_500Medium', fontSize: 15, color: '#1f2b45' },
@@ -307,7 +314,8 @@ const styles = StyleSheet.create({
   dotDropoff: { backgroundColor: '#1f2b45' },
   connector: { flex: 1, width: 2, backgroundColor: '#e0dbd2', marginTop: 4, marginBottom: -4 },
   stopLabel: { fontFamily: 'OpenSans_700Bold', fontSize: 11, color: '#8e8e8e', letterSpacing: 0.6 },
-  stopAddress: { fontFamily: 'OpenSans_500Medium', fontSize: 15, color: '#1f2b45', marginTop: 2 },
+  stopName: { fontFamily: 'Poppins_600SemiBold', fontSize: 16, color: '#1f2b45', marginTop: 2 },
+  stopAddress: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#5c6f8f', marginTop: 1 },
   sectionLabel: { fontFamily: 'OpenSans_700Bold', fontSize: 11, color: '#8e8e8e', letterSpacing: 0.6 },
   parentName: { fontFamily: 'Poppins_600SemiBold', fontSize: 16, color: '#1f2b45' },
   phoneRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 36 },

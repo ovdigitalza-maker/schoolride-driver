@@ -19,9 +19,8 @@ import {
   badgeFor,
   fmtDayMonth,
   fmtTime,
-  rideDirection,
   ridePhase,
-  rideTypeShort,
+  routeText,
   sameDay,
   startOfDay,
   startOfWeek,
@@ -179,11 +178,17 @@ export default function ScheduleScreen() {
                           <Text style={styles.rideChild}>{ride.children?.full_name ?? 'Child'}</Text>
                           <View style={styles.typeRow}>
                             <Ionicons
-                              name={rideDirection(ride) === 'home_to_school' ? 'sunny-outline' : 'partly-sunny-outline'}
+                              name={ride.ride_direction === 'to_school'
+                                ? 'sunny-outline'
+                                : ride.ride_direction === 'from_school'
+                                  ? 'partly-sunny-outline'
+                                  : 'swap-horizontal-outline'}
                               size={14}
                               color="#8e8e8e"
                             />
-                            <Text style={styles.rideType}>{rideTypeShort(ride)}</Text>
+                            <Text style={styles.rideType} numberOfLines={1}>
+                              {routeText(ride)}
+                            </Text>
                           </View>
                         </View>
                         <StatusBadge kind={badgeFor(ridePhase(ride))} />

@@ -1,7 +1,9 @@
 -- ============================================================
 -- Driver app test rides (driver@test.com)
 -- ============================================================
--- Run by hand in the Supabase SQL Editor AFTER 005_driver_ride_flow.sql.
+-- Run by hand in the Supabase SQL Editor AFTER 005_driver_ride_flow.sql and
+-- 006_ride_labels_and_support_requests.sql. Every ride gets ride_direction,
+-- pickup_label and dropoff_label.
 --
 -- RESETS on every run: deletes driver@test.com's rides for the two test
 -- children (Liam Test, Zoe Test) and recreates them. Run it again any time
@@ -37,6 +39,10 @@ DECLARE
   v_zoe_addr   TEXT             := 'Herschel Road, Claremont, Cape Town, 7708';
   v_zoe_lat    DOUBLE PRECISION := -33.9822;
   v_zoe_lng    DOUBLE PRECISION := 18.4688;
+
+  v_home_label  TEXT := 'Home';
+  v_liam_label  TEXT := 'Rondebosch Boys Prep';
+  v_zoe_label   TEXT := 'Herschel Girls';
 
   v_fare      NUMERIC(10,2) := 85.00;
   v_tz        TEXT := 'Africa/Johannesburg';
@@ -108,19 +114,23 @@ BEGIN
   -- ── Past: one completed, one cancelled (yesterday) ───────────────────────
   INSERT INTO public.rides (child_id, driver_id, scheduled_time,
     pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng,
-    status, fare_amount, actual_pickup_time, actual_dropoff_time)
+    status, fare_amount, actual_pickup_time, actual_dropoff_time,
+    ride_direction, pickup_label, dropoff_label)
   VALUES (v_liam_id, v_driver_id, (v_yesterday + TIME '07:00') AT TIME ZONE v_tz,
     v_home_addr, v_home_lat, v_home_lng, v_liam_addr, v_liam_lat, v_liam_lng,
     'completed', v_fare,
     (v_yesterday + TIME '07:03') AT TIME ZONE v_tz,
-    (v_yesterday + TIME '07:24') AT TIME ZONE v_tz);
+    (v_yesterday + TIME '07:24') AT TIME ZONE v_tz,
+    'to_school', v_home_label, v_liam_label);
 
   INSERT INTO public.rides (child_id, driver_id, scheduled_time,
     pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng,
-    status, fare_amount, cancelled_by, cancellation_reason)
+    status, fare_amount, cancelled_by, cancellation_reason,
+    ride_direction, pickup_label, dropoff_label)
   VALUES (v_zoe_id, v_driver_id, (v_yesterday + TIME '14:30') AT TIME ZONE v_tz,
     v_zoe_addr, v_zoe_lat, v_zoe_lng, v_home_addr, v_home_lat, v_home_lng,
-    'cancelled', 0, 'driver', 'Vehicle breakdown or maintenance required');
+    'cancelled', 0, 'driver', 'Vehicle breakdown or maintenance required',
+    'from_school', v_zoe_label, v_home_label);
 
   -- ── Today and every weekday until Friday next week ───────────────────────
   -- Today is always included, even on a weekend, so Home has rides to test.
@@ -132,18 +142,18 @@ BEGIN
     -- Liam: morning, home -> school
     INSERT INTO public.rides (child_id, driver_id, scheduled_time,
       pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng,
-      status, fare_amount)
+      status, fare_amount, ride_direction, pickup_label, dropoff_label)
     VALUES (v_liam_id, v_driver_id, (v_day + TIME '07:00') AT TIME ZONE v_tz,
       v_home_addr, v_home_lat, v_home_lng, v_liam_addr, v_liam_lat, v_liam_lng,
-      'scheduled', v_fare);
+      'scheduled', v_fare, 'to_school', v_home_label, v_liam_label);
 
     -- Zoe: afternoon, school -> home
     INSERT INTO public.rides (child_id, driver_id, scheduled_time,
       pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng,
-      status, fare_amount)
+      status, fare_amount, ride_direction, pickup_label, dropoff_label)
     VALUES (v_zoe_id, v_driver_id, (v_day + TIME '14:30') AT TIME ZONE v_tz,
       v_zoe_addr, v_zoe_lat, v_zoe_lng, v_home_addr, v_home_lat, v_home_lng,
-      'scheduled', v_fare);
+      'scheduled', v_fare, 'from_school', v_zoe_label, v_home_label);
   END LOOP;
 
   RAISE NOTICE 'Test rides reset for driver % (Liam %, Zoe %)', v_driver_id, v_liam_id, v_zoe_id;
