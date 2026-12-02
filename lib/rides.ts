@@ -183,7 +183,7 @@ export function fmtDayMonth(d: Date): string {
 // TODO (later session): push notifications to the parent on start, collection,
 //   delivery and cancellation.
 
-export type ActionResult = { ok: true } | { ok: false; message: string };
+export type ActionResult = { ok: true } | { ok: false; message: string; stale?: boolean };
 
 const GENERIC_ERROR = 'Something went wrong. Please check your connection and try again.';
 const STALE_ERROR = 'This ride has just been updated. The screen will refresh. Please check and try again.';
@@ -194,7 +194,7 @@ async function runUpdate(
   try {
     const { data, error } = await run();
     if (error) return { ok: false, message: GENERIC_ERROR };
-    if (!data || data.length === 0) return { ok: false, message: STALE_ERROR };
+    if (!data || data.length === 0) return { ok: false, message: STALE_ERROR, stale: true };
     return { ok: true };
   } catch {
     return { ok: false, message: GENERIC_ERROR };
