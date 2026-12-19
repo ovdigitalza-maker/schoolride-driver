@@ -33,7 +33,7 @@ School Ride is a school transport service in South Africa. It has three apps:
 ## Driver app status
 
 - Done (Checkpoints 1 and 2): splash, login, Forgot password (`app/forgot-password.tsx`) and the reset screen the email link opens (`app/reset-password.tsx`), tab bar, Home, Ride Detail, ride actions (start, collect, deliver; drivers cannot cancel, they send a support request), Schedule, Earnings, Account (read-only profile and vehicle, help and contact, sign out).
-- Earnings currently shows each completed ride's `fare_amount`. Driver pay rules (rate tiers, trip 1 vs 2+, km rate) still need a settings table.
+- Earnings pay rules (migration 007): rates live in the one-row `driver_pay_settings` table (read-only for drivers). The database trigger `rides_fare_on_complete` fills `fare_amount`, `distance_km`, `trip_number_of_day`, `hourly_component` and `km_component` when a ride becomes completed. **Until live GPS exists (Checkpoint 3), `distance_km` is the STRAIGHT-LINE distance between pickup and drop-off, not the road distance.** Replace it with GPS distance in Checkpoint 3.
 - Account does not yet have availability, notification settings or documents (they need new tables).
 - Next: Checkpoint 3 (Navigate, live GPS, push notifications to parents; needs an Expo development build), then the full end-to-end test.
 - Database changes are applied through the Supabase MCP from PowerShell (`claude.cmd`) and saved as numbered files in `supabase/migrations`.

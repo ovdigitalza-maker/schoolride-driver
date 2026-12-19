@@ -27,11 +27,12 @@ import {
   type RideDirection,
 } from '../../lib/rides';
 
-// Spec 9 + 13.5. Driver pay rules (rate tiers, trip 1 vs trip 2+, km rate)
-// are not in the database yet. Until they are, each completed ride's
-// recorded fare (rides.fare_amount) is shown as its earnings.
-// TODO (pre-launch): read driver pay from a settings table and show the
-// hourly + km breakdown per ride.
+// Spec 9 + 13.5. The fare is calculated by the database when a ride becomes
+// completed (migration 007): hourly part (rate tier, trip 1 vs trip 2+,
+// minimum billable time) plus km part. The rates are read from
+// driver_pay_settings; the app only displays what the database stored.
+// Until live GPS exists the distance is the straight line between pickup and
+// drop-off.
 
 type EarningRide = {
   id: string;
@@ -39,6 +40,10 @@ type EarningRide = {
   actual_pickup_time: string | null;
   actual_dropoff_time: string | null;
   fare_amount: number | null;
+  distance_km: number | null;
+  trip_number_of_day: number | null;
+  hourly_component: number | null;
+  km_component: number | null;
   ride_direction: RideDirection;
   pickup_label: string | null;
   pickup_address: string;
@@ -56,9 +61,37 @@ const PERIODS: { key: Period; label: string }[] = [
   { key: 'all', label: 'All time' },
 ];
 
-// Rate tiers from spec 13.5. Shown for transparency only.
-const JUNIOR_RATE = 85;
-const SENIOR_RATE = 95;
+type PaySettings = {
+  junior_hourly_rate: number;
+  senior_hourly_rate: number;
+  senior_min_years: number;
+  km_rate: number;
+  additional_trip_hourly_factor: number;
+  min_billable_minutes: number;
+};
+
+// Shown until driver_pay_settings has loaded (same values as migration 007).
+const DEFAULT_SETTINGS: PaySettings = {
+  junior_hourly_rate: 85,
+  senior_hourly_rate: 95,
+  senior_min_years: 2,
+  km_rate: 6.8,
+  additional_trip_hourly_factor: 0.5,
+  min_billable_minutes: 60,
+};
+
+function tripLabel(r: EarningRide): string | null {
+  if (r.trip_number_of_day == null) return null;
+  return r.trip_number_of_day === 1 ? 'Trip 1' : 'Trip 2+';
+}
+
+function minutesBetween(r: EarningRide): number | null {
+  if (!r.actual_pickup_time || !r.actual_dropoff_time) return null;
+  const m = Math.round(
+    (new Date(r.actual_dropoff_time).getTime() - new Date(r.actual_pickup_time).getTime()) / 60000
+  );
+  return m < 0 ? null : m;
+}
 
 function rideDate(r: EarningRide): Date {
   return new Date(r.actual_dropoff_time ?? r.scheduled_time);
@@ -92,6 +125,7 @@ export default function EarningsScreen() {
   const [error, setError] = useState(false);
   const [rides, setRides] = useState<EarningRide[]>([]);
   const [yearsExperience, setYearsExperience] = useState<number | null>(null);
+  const [settings, setSettings] = useState<PaySettings>(DEFAULT_SETTINGS);
   const [period, setPeriod] = useState<Period>('month');
   const [expanded, setExpanded] = useState<string | null>(null);
 
@@ -99,18 +133,20 @@ export default function EarningsScreen() {
     if (!driverId) return;
     setError(false);
     try {
-      const [driverRes, ridesRes] = await Promise.all([
+      const [driverRes, ridesRes, settingsRes] = await Promise.all([
         supabase.from('drivers').select('years_experience').eq('id', driverId).maybeSingle(),
         supabase
           .from('rides')
           .select(
             'id, scheduled_time, actual_pickup_time, actual_dropoff_time, fare_amount, ' +
+              'distance_km, trip_number_of_day, hourly_component, km_component, ' +
               'ride_direction, pickup_label, pickup_address, dropoff_label, dropoff_address, ' +
               'children(full_name)'
           )
           .eq('driver_id', driverId)
           .eq('status', 'completed')
           .order('scheduled_time', { ascending: false }),
+        supabase.from('driver_pay_settings').select('*').limit(1).maybeSingle(),
       ]);
       if (ridesRes.error) {
         setError(true);
@@ -118,6 +154,17 @@ export default function EarningsScreen() {
       }
       setRides((ridesRes.data ?? []) as unknown as EarningRide[]);
       setYearsExperience(driverRes.data?.years_experience ?? null);
+      if (settingsRes.data) {
+        const d = settingsRes.data as Record<string, unknown>;
+        setSettings({
+          junior_hourly_rate: Number(d.junior_hourly_rate),
+          senior_hourly_rate: Number(d.senior_hourly_rate),
+          senior_min_years: Number(d.senior_min_years),
+          km_rate: Number(d.km_rate),
+          additional_trip_hourly_factor: Number(d.additional_trip_hourly_factor),
+          min_billable_minutes: Number(d.min_billable_minutes),
+        });
+      }
     } catch {
       setError(true);
     } finally {
@@ -145,7 +192,9 @@ export default function EarningsScreen() {
   };
 
   const listed = [...inPeriod(period)].sort((a, b) => rideDate(b).getTime() - rideDate(a).getTime());
-  const isSenior = (yearsExperience ?? 0) >= 2;
+  const isSenior = (yearsExperience ?? 0) >= settings.senior_min_years;
+  const hourlyRate = isSenior ? settings.senior_hourly_rate : settings.junior_hourly_rate;
+  const factorPct = Math.round(settings.additional_trip_hourly_factor * 100);
   const emptyText =
     period === 'month'
       ? 'No completed rides this month yet. Earnings will appear here after your first completed ride.'
@@ -193,11 +242,13 @@ export default function EarningsScreen() {
               <View style={{ flex: 1 }}>
                 <Text style={styles.rateTitle}>
                   Your current rate: {isSenior ? 'Senior' : 'Junior'} driver —{' '}
-                  {fmtRand(isSenior ? SENIOR_RATE : JUNIOR_RATE)}/hour
+                  {fmtRand(hourlyRate)}/hour
                 </Text>
                 <Text style={styles.rateNote}>
-                  Your first ride of the day is billed at the full hourly rate. Additional rides the
-                  same day are billed at 50% of the hourly rate plus the full km rate.
+                  Pricing: a child's first trip of the day is billed at the full hourly rate. Additional
+                  trips for the same child that day are billed at {factorPct}% of the hourly rate. Every
+                  trip also earns the km rate of {fmtRand(settings.km_rate)} per km. Trips are billed for
+                  at least {settings.min_billable_minutes} minutes.
                 </Text>
               </View>
             </View>
@@ -235,6 +286,10 @@ export default function EarningsScreen() {
                   const d = rideDate(r);
                   const open = expanded === r.id;
                   const duration = durationText(r);
+                  const trip = tripLabel(r);
+                  const mins = minutesBetween(r);
+                  const billedMins = mins == null ? null : Math.max(mins, settings.min_billable_minutes);
+                  const hasBreakdown = r.hourly_component != null && r.km_component != null;
                   return (
                     <TouchableOpacity
                       key={r.id}
@@ -250,6 +305,7 @@ export default function EarningsScreen() {
                         <View style={{ flex: 1 }}>
                           <Text style={styles.rowChild}>{r.children?.full_name ?? 'Child'}</Text>
                           <Text style={styles.rowSub} numberOfLines={1}>
+                            {trip ? `${trip} · ` : ''}
                             {rideTypeShort(r)}
                             {duration ? ` · ${duration}` : ''}
                           </Text>
@@ -264,9 +320,33 @@ export default function EarningsScreen() {
                             Collected {r.actual_pickup_time ? fmtTime(r.actual_pickup_time) : '—'} · Delivered{' '}
                             {r.actual_dropoff_time ? fmtTime(r.actual_dropoff_time) : '—'}
                           </Text>
-                          <Text style={styles.detailMuted}>
-                            The full fare breakdown (hours and km) will show here soon.
-                          </Text>
+                          {hasBreakdown ? (
+                            <View style={styles.breakdown}>
+                              <Text style={styles.breakdownTitle}>Fare breakdown</Text>
+                              <BreakdownLine
+                                label={
+                                  billedMins != null
+                                    ? `Time: ${billedMins} min${mins != null && mins < billedMins ? ' (minimum)' : ''}`
+                                    : 'Time'
+                                }
+                                value={fmtRand(Number(r.hourly_component))}
+                              />
+                              <Text style={styles.detailMuted}>
+                                {trip === 'Trip 1'
+                                  ? `Trip 1: full hourly rate`
+                                  : `Trip 2+: ${factorPct}% of the hourly rate`}
+                              </Text>
+                              <BreakdownLine
+                                label={`Distance: ${Number(r.distance_km ?? 0).toFixed(2)} km × ${fmtRand(settings.km_rate)}`}
+                                value={fmtRand(Number(r.km_component))}
+                              />
+                              <BreakdownLine label="Total" value={fmtRand(Number(r.fare_amount) || 0)} bold />
+                            </View>
+                          ) : (
+                            <Text style={styles.detailMuted}>
+                              No fare breakdown is available for this ride.
+                            </Text>
+                          )}
                         </View>
                       )}
                     </TouchableOpacity>
@@ -278,6 +358,15 @@ export default function EarningsScreen() {
         )}
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+function BreakdownLine({ label, value, bold }: { label: string; value: string; bold?: boolean }) {
+  return (
+    <View style={styles.breakdownLine}>
+      <Text style={[styles.detailText, bold && styles.breakdownBold, { flex: 1 }]}>{label}</Text>
+      <Text style={[styles.detailText, bold && styles.breakdownBold]}>{value}</Text>
+    </View>
   );
 }
 
@@ -357,5 +446,15 @@ const styles = StyleSheet.create({
   rowAmount: { fontFamily: 'Poppins_700Bold', fontSize: 15, color: '#1f2b45' },
   details: { marginTop: 10, marginLeft: 62, gap: 4 },
   detailText: { fontFamily: 'OpenSans_400Regular', fontSize: 13, color: '#1f2b45' },
+  breakdown: {
+    marginTop: 6,
+    backgroundColor: '#f9f6ef',
+    borderRadius: 8,
+    padding: 10,
+    gap: 4,
+  },
+  breakdownTitle: { fontFamily: 'Poppins_600SemiBold', fontSize: 13, color: '#1f2b45' },
+  breakdownLine: { flexDirection: 'row', gap: 8 },
+  breakdownBold: { fontFamily: 'OpenSans_700Bold' },
   detailMuted: { fontFamily: 'OpenSans_400Regular', fontSize: 12, color: '#8e8e8e' },
 });

@@ -1,9 +1,8 @@
 -- ============================================================
 -- Driver app test rides (driver@test.com)
 -- ============================================================
--- Run by hand in the Supabase SQL Editor AFTER 005_driver_ride_flow.sql and
--- 006_ride_labels_and_support_requests.sql. Every ride gets ride_direction,
--- pickup_label and dropoff_label.
+-- Run by hand in the Supabase SQL Editor AFTER migrations 005 to 010. Every
+-- ride gets ride_direction, pickup_label and dropoff_label.
 --
 -- RESETS on every run: deletes driver@test.com's rides for the two test
 -- children (Liam Test, Zoe Test) and recreates them. Run it again any time
@@ -11,10 +10,16 @@
 -- (Replaces supabase/test_data/driver_test_rides.sql.)
 --
 -- Creates, in South African time (Africa/Johannesburg):
---   Yesterday : Liam 07:00 COMPLETED, Zoe 14:30 CANCELLED by driver
+--   Past      : COMPLETED rides on each weekday of the last 7 days (Liam 07:00
+--               and Zoe 14:30, plus a second Liam ride at 14:30 on some days so
+--               "trip 2" pricing shows). Fares are calculated by the database
+--               trigger from migration 007 (nothing is hard-coded here).
+--   Yesterday : Zoe 14:30 CANCELLED by driver
 --   Today     : Liam 07:00 home -> school, Zoe 14:30 school -> home (upcoming)
 --   Every weekday after today until the end of next week:
 --               Liam 07:00 home -> school, Zoe 14:30 school -> home (upcoming)
+-- Also refreshes the test driver's documents: licence expires in 20 days (amber
+-- warning), police clearance approved.
 -- Liam has a special requirement ("Uses a booster seat").
 -- Coordinates are approximate (within roughly 100-200 m).
 -- ============================================================
@@ -111,18 +116,62 @@ BEGIN
   v_yesterday := v_today - 1;
   v_end       := date_trunc('week', v_today)::date + 11;  -- Friday next week
 
-  -- ── Past: one completed, one cancelled (yesterday) ───────────────────────
-  INSERT INTO public.rides (child_id, driver_id, scheduled_time,
-    pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng,
-    status, fare_amount, actual_pickup_time, actual_dropoff_time,
-    ride_direction, pickup_label, dropoff_label)
-  VALUES (v_liam_id, v_driver_id, (v_yesterday + TIME '07:00') AT TIME ZONE v_tz,
-    v_home_addr, v_home_lat, v_home_lng, v_liam_addr, v_liam_lat, v_liam_lng,
-    'completed', v_fare,
-    (v_yesterday + TIME '07:03') AT TIME ZONE v_tz,
-    (v_yesterday + TIME '07:24') AT TIME ZONE v_tz,
-    'to_school', v_home_label, v_liam_label);
+  -- ── Driver documents (amber licence warning) ─────────────────────────────
+  UPDATE public.drivers
+     SET licence_number = 'TEST-DL-123456',
+         licence_expiry = v_today + 20,
+         police_clearance_status = 'approved'
+   WHERE id = v_driver_id;
 
+  -- ── Past completed rides, oldest first so trip numbers come out right ────
+  -- The fare columns are filled in by the rides_fare_on_complete trigger.
+  FOR v_day IN
+    SELECT d::date
+      FROM generate_series(v_today - 7, v_today - 1, INTERVAL '1 day') AS d
+     WHERE d::date = v_yesterday OR extract(isodow FROM d) BETWEEN 1 AND 5
+  LOOP
+    -- Liam morning (trip 1)
+    INSERT INTO public.rides (child_id, driver_id, scheduled_time,
+        pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng,
+        status, fare_amount, actual_pickup_time, actual_dropoff_time,
+        ride_direction, pickup_label, dropoff_label)
+      VALUES (v_liam_id, v_driver_id, (v_day + TIME '07:00') AT TIME ZONE v_tz,
+        v_home_addr, v_home_lat, v_home_lng, v_liam_addr, v_liam_lat, v_liam_lng,
+        'completed', 0,
+        (v_day + TIME '07:03') AT TIME ZONE v_tz,
+        (v_day + TIME '07:24') AT TIME ZONE v_tz,
+        'to_school', v_home_label, v_liam_label);
+
+    -- Liam afternoon (trip 2 that day) on yesterday and every other day
+    IF v_day = v_yesterday OR extract(day FROM v_day)::int % 2 = 0 THEN
+      INSERT INTO public.rides (child_id, driver_id, scheduled_time,
+        pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng,
+        status, fare_amount, actual_pickup_time, actual_dropoff_time,
+        ride_direction, pickup_label, dropoff_label)
+      VALUES (v_liam_id, v_driver_id, (v_day + TIME '14:30') AT TIME ZONE v_tz,
+        v_liam_addr, v_liam_lat, v_liam_lng, v_home_addr, v_home_lat, v_home_lng,
+        'completed', 0,
+        (v_day + TIME '14:35') AT TIME ZONE v_tz,
+        (v_day + TIME '14:58') AT TIME ZONE v_tz,
+        'from_school', v_liam_label, v_home_label);
+    END IF;
+
+    -- Zoe afternoon (trip 1 for her). Yesterday's is the cancelled one below.
+    IF v_day <> v_yesterday THEN
+      INSERT INTO public.rides (child_id, driver_id, scheduled_time,
+        pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng,
+        status, fare_amount, actual_pickup_time, actual_dropoff_time,
+        ride_direction, pickup_label, dropoff_label)
+      VALUES (v_zoe_id, v_driver_id, (v_day + TIME '14:30') AT TIME ZONE v_tz,
+        v_zoe_addr, v_zoe_lat, v_zoe_lng, v_home_addr, v_home_lat, v_home_lng,
+        'completed', 0,
+        (v_day + TIME '14:33') AT TIME ZONE v_tz,
+        (v_day + TIME '14:55') AT TIME ZONE v_tz,
+        'from_school', v_zoe_label, v_home_label);
+    END IF;
+  END LOOP;
+
+  -- Yesterday: Zoe's ride was cancelled by the driver.
   INSERT INTO public.rides (child_id, driver_id, scheduled_time,
     pickup_address, pickup_lat, pickup_lng, dropoff_address, dropoff_lat, dropoff_lng,
     status, fare_amount, cancelled_by, cancellation_reason,
