@@ -323,7 +323,7 @@ export async function hasOpenSupportRequest(rideId: string): Promise<boolean> {
 export const SUPPORT_PHONE = '060 819 9675';
 
 export function callSchoolRide() {
-  Linking.openURL(`tel:${SUPPORT_PHONE.replace(/s/g, '')}`).catch(() => {});
+  Linking.openURL(`tel:${SUPPORT_PHONE.replace(/\s/g, '')}`).catch(() => {});
 }
 
 export const SUPPORT_REASONS = [

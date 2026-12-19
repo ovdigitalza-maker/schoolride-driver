@@ -61,7 +61,7 @@ export default function LoginScreen() {
   };
 
   const handleForgotPassword = () => {
-    // TODO: navigate to forgot password screen
+    router.push('/forgot-password' as Href);
   };
 
   return (

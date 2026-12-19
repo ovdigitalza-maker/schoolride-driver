@@ -21,7 +21,7 @@ School Ride is a school transport service in South Africa. It has three apps:
   - `children` (`parent_id` links to `parents`), and `parents` (has `push_token` and `notification_preferences` for push notifications)
 - Every new login is automatically added to `parents` UNLESS its user metadata has `role` set to `driver` or `admin`. Driver accounts must also have a row in `drivers` with the same id.
 - Test logins: `driver@test.com` (driver) and `parent@test.com` (parent). Never test the driver app with a parent account.
-- Parents cannot cancel rides yet (no policy). Cancellation rules are an open operational decision, so don't build cancel flows.
+- Parents cannot cancel rides yet (no policy). Drivers cannot cancel either (migration 006): they send a `ride_support_requests` row and can call School Ride.
 
 ## Design (match the parent app)
 
@@ -32,9 +32,11 @@ School Ride is a school transport service in South Africa. It has three apps:
 
 ## Driver app status
 
-- Done: splash (`app/index.tsx`), login (`app/login.tsx`, Supabase email/password), Home tab (`app/(tabs)/index.tsx`, which loads the driver and this week's rides).
-- Placeholders: Navigate, Schedule, Earnings, Account tabs. Tab bar is unstyled. "Forgot password" is a TODO.
-- Build order: tab bar styling → Schedule → Navigate (map + live GPS shared to the parent's Track screen) → pick-up/drop-off buttons with parent push notifications → Earnings → Account → Forgot password → full end-to-end test.
+- Done (Checkpoints 1 and 2): splash, login, Forgot password (`app/forgot-password.tsx`) and the reset screen the email link opens (`app/reset-password.tsx`), tab bar, Home, Ride Detail, ride actions (start, collect, deliver; drivers cannot cancel, they send a support request), Schedule, Earnings, Account (read-only profile and vehicle, help and contact, sign out).
+- Earnings currently shows each completed ride's `fare_amount`. Driver pay rules (rate tiers, trip 1 vs 2+, km rate) still need a settings table.
+- Account does not yet have availability, notification settings or documents (they need new tables).
+- Next: Checkpoint 3 (Navigate, live GPS, push notifications to parents; needs an Expo development build), then the full end-to-end test.
+- Database changes are applied through the Supabase MCP from PowerShell (`claude.cmd`) and saved as numbered files in `supabase/migrations`.
 
 ## Working rules
 
