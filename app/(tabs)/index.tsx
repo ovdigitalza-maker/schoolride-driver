@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { Ionicons } from '@expo/vector-icons';
 import { router, useFocusEffect, type Href } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import {
@@ -37,6 +38,7 @@ import {
   type RideRow,
 } from '../../lib/rides';
 import { ChildAvatar, LateBadge, Pulse, StatusBadge } from '../../components/ui';
+import { licenceState } from '../../lib/documents';
 import { CallSchoolRideButton, PrimaryButton, useRideActions } from '../../components/RideActions';
 
 function openRide(id: string) {
@@ -61,6 +63,7 @@ export default function HomeScreen() {
   const [laterRide, setLaterRide] = useState<RideRow | null>(null);
   const [todayEarnings, setTodayEarnings] = useState(0);
   const [weekEarnings, setWeekEarnings] = useState(0);
+  const [licenceExpired, setLicenceExpired] = useState(false);
 
   const loadData = useCallback(async () => {
     setError(false);
@@ -83,6 +86,14 @@ export default function HomeScreen() {
         return;
       }
       setFirstName(firstNameOf(driverRow.full_name));
+
+      // Separate, non-fatal query: a problem here must never hide today's rides.
+      const { data: docRow } = await supabase
+        .from('drivers')
+        .select('licence_expiry')
+        .eq('id', driverRow.id)
+        .maybeSingle();
+      setLicenceExpired(licenceState(docRow?.licence_expiry) === 'expired');
 
       const now = new Date();
       const weekStart = startOfWeek(now);
@@ -181,6 +192,19 @@ export default function HomeScreen() {
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#5c6f8f" />}
         >
+          {licenceExpired && (
+            <TouchableOpacity
+              style={styles.expiredBanner}
+              onPress={() => router.push('/account' as Href)}
+              activeOpacity={0.85}
+            >
+              <Ionicons name="alert-circle" size={20} color="#ffffff" />
+              <Text style={styles.expiredBannerText}>
+                Your licence has expired. Contact School Ride now.
+              </Text>
+            </TouchableOpacity>
+          )}
+
           {error && (
             <Text style={styles.errorText}>
               Something went wrong loading your rides. Pull down to try again.
@@ -354,6 +378,15 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   centreWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32 },
+  expiredBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: '#b84040',
+    borderRadius: 12,
+    padding: 14,
+  },
+  expiredBannerText: { flex: 1, fontFamily: 'OpenSans_700Bold', fontSize: 14, color: '#ffffff' },
   errorText: {
     fontFamily: 'OpenSans_400Regular',
     fontSize: 15,

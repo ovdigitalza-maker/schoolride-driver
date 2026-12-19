@@ -16,11 +16,14 @@ import { router, useFocusEffect, type Href } from 'expo-router';
 import { supabase } from '../../lib/supabase';
 import { SUPPORT_PHONE, callSchoolRide, useDriverId } from '../../lib/rides';
 import { ChildAvatar } from '../../components/ui';
+import { AvailabilityCard } from '../../components/AvailabilityCard';
+import { NotificationSettings } from '../../components/NotificationSettings';
+import { CLEARANCE_TEXT, daysUntil, fmtDate, licenceState } from '../../lib/documents';
 
 // Spec 10. Drivers can only READ their own row in `drivers` (migration 005),
-// so profile and vehicle details are read-only here: School Ride updates them.
-// Not built yet (need new database tables or decisions): weekly availability
-// timetable, notification settings, documents (licence expiry, police clearance).
+// so profile, vehicle and document details are read-only here: School Ride
+// updates them. Drivers CAN edit their weekly availability (migration 008) and
+// notification settings (migration 009).
 
 type Driver = {
   full_name: string | null;
@@ -34,12 +37,19 @@ type Driver = {
   years_experience: number | null;
 };
 
+type Documents = {
+  licence_number: string | null;
+  licence_expiry: string | null;
+  police_clearance_status: string | null;
+};
+
 const SUPPORT_EMAIL = 'info@schoolride.co.za';
 const WEBSITE = 'https://www.schoolride.co.za';
 
 export default function AccountScreen() {
   const driverId = useDriverId();
   const [driver, setDriver] = useState<Driver | null>(null);
+  const [docs, setDocs] = useState<Documents | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
@@ -61,6 +71,14 @@ export default function AccountScreen() {
         return;
       }
       setDriver(data as Driver);
+
+      // Documents are loaded separately so a problem here never hides the profile.
+      const docsRes = await supabase
+        .from('drivers')
+        .select('licence_number, licence_expiry, police_clearance_status')
+        .eq('id', driverId)
+        .maybeSingle();
+      setDocs(docsRes.error ? null : ((docsRes.data as Documents | null) ?? null));
     } catch {
       setError(true);
     } finally {
@@ -156,6 +174,14 @@ export default function AccountScreen() {
               Need to change your details? Contact School Ride and we'll update them for you.
             </Text>
 
+            <Section title="Documents">
+              <LicenceRows docs={docs} />
+            </Section>
+
+            <AvailabilityCard driverId={driverId} />
+
+            <NotificationSettings driverId={driverId} />
+
             <Section title="Help & contact">
               <LinkRow icon="call-outline" label={`Call School Ride: ${SUPPORT_PHONE}`} onPress={callSchoolRide} />
               <LinkRow
@@ -193,6 +219,39 @@ export default function AccountScreen() {
 }
 
 type IconName = React.ComponentProps<typeof Ionicons>['name'];
+
+function LicenceRows({ docs }: { docs: Documents | null }) {
+  const expiry = docs?.licence_expiry ?? null;
+  const state = licenceState(expiry);
+  const days = expiry ? daysUntil(expiry) : 0;
+  const clearance = docs?.police_clearance_status
+    ? (CLEARANCE_TEXT[docs.police_clearance_status] ?? docs.police_clearance_status)
+    : null;
+  return (
+    <>
+      <Row icon="document-text-outline" label="Licence number" value={docs?.licence_number ?? null} />
+      <Row icon="calendar-outline" label="Licence expires" value={expiry ? fmtDate(expiry) : null} />
+      {state === 'expiring' && (
+        <View style={[styles.docBanner, styles.docAmber]}>
+          <Ionicons name="warning-outline" size={18} color="#8a6410" />
+          <Text style={[styles.docBannerText, { color: '#6b4d0c' }]}>
+            Your licence expires {days === 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`}. Please
+            renew it and send the new details to School Ride.
+          </Text>
+        </View>
+      )}
+      {state === 'expired' && (
+        <View style={[styles.docBanner, styles.docRed]}>
+          <Ionicons name="alert-circle-outline" size={18} color="#b84040" />
+          <Text style={[styles.docBannerText, { color: '#8a2a2a' }]}>
+            Your licence has expired. Contact School Ride now.
+          </Text>
+        </View>
+      )}
+      <Row icon="shield-checkmark-outline" label="Police clearance" value={clearance} />
+    </>
+  );
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -261,6 +320,17 @@ const styles = StyleSheet.create({
   rowLabel: { fontFamily: 'OpenSans_500Medium', fontSize: 14, color: '#1f2b45', flex: 1 },
   rowValue: { fontFamily: 'OpenSans_400Regular', fontSize: 14, color: '#8e8e8e', maxWidth: '60%' },
   linkText: { color: '#1f2b45' },
+  docBanner: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+    borderRadius: 8,
+    padding: 10,
+    marginBottom: 10,
+  },
+  docAmber: { backgroundColor: '#fbf1d9', borderWidth: 1, borderColor: '#e6c36a' },
+  docRed: { backgroundColor: '#fbe4e4', borderWidth: 1, borderColor: '#e2a3a3' },
+  docBannerText: { flex: 1, fontFamily: 'OpenSans_500Medium', fontSize: 13 },
   note: {
     fontFamily: 'OpenSans_400Regular',
     fontSize: 13,
